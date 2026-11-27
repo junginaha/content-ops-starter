@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildApprovedManuscript} from '../src/lib/knowledgePublishing.mjs';
+const fixture = () => ({id:'p',tenantId:'t',consent:true,sources:[{id:'s',tenantId:'t',projectId:'p',text:'Source'}],claims:[{id:'c',text:'Approved text',sourceIds:['s'],reviewStatus:'approved',reviewerId:'r',reviewedText:'Approved text',reviewedSourceIds:['s']}]});
+test('approved manuscript',()=>assert.deepEqual(buildApprovedManuscript(fixture()),{ok:true,text:'Approved text'}));
+test('missing consent',()=>{const p=fixture();p.consent=false;assert.equal(buildApprovedManuscript(p).ok,false)});
+test('cross tenant evidence',()=>{const p=fixture();p.sources[0].tenantId='other';assert.equal(buildApprovedManuscript(p).ok,false)});
+test('unreviewed claim',()=>{const p=fixture();p.claims[0].reviewStatus='pending';assert.equal(buildApprovedManuscript(p).ok,false)});
+test('edited after review',()=>{const p=fixture();p.claims[0].text='Changed';assert.equal(buildApprovedManuscript(p).ok,false)});
+test('missing evidence',()=>{const p=fixture();p.claims[0].sourceIds=[];assert.equal(buildApprovedManuscript(p).ok,false)});
