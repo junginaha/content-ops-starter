@@ -141,8 +141,8 @@ export function evaluatePrintPackage({ interior, interiorCheck, cover, coverChec
     ...(cover.warnings || [])
   ];
   if (interior.stats.shortPages > 0) warnings.push(`외톨이 줄 방지로 한 줄 짧아진 쪽 ${interior.stats.shortPages}개 — 조판 확인`);
-  if (!interior.copyrightFields?.['값']) warnings.push('정가가 비어 있습니다 — 판권·뒤표지 정가 표시 확인');
-  if (!interior.copyrightFields?.['초판 1쇄 펴낸날']) warnings.push('펴낸날이 비어 있습니다 — 판권 기재 확인');
+  if (!interior.copyrightFields?.['값'] && !interior.copyrightFields?.Price) warnings.push('정가가 비어 있습니다 — 판권·뒤표지 정가 표시 확인');
+  if (!interior.copyrightFields?.['초판 1쇄 펴낸날'] && !interior.copyrightFields?.['First edition']) warnings.push('펴낸날이 비어 있습니다 — 판권 기재 확인');
   warnings.push('PDF/X 규격 인증 파일이 아닙니다 — 인쇄소가 PDF/X-1a/X-4를 요구하면 변환·검증이 필요합니다.');
   warnings.push('책등 폭은 입력한 종이 두께로 계산한 값입니다 — 인쇄소 확정값으로 다시 생성하세요.');
 

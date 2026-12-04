@@ -16,6 +16,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { breakLine, justifyLine } from './koreanLineBreak';
 import { parseBookStructure, structureCanonicalText, canonicalChars, nfc } from './bookStructure';
 import { resolveDesign } from './designProfiles';
+import { labelsFor, priceText, hyphenationPoints, smartQuotes } from './language';
 
 export { TRIM_PRESETS } from './presets';
 
@@ -50,7 +51,11 @@ const ROLE_KEYS = {
 };
 
 // ---------------------------------------------------------------- font context
-export async function createFontContext(fonts, { text = '', needSans = false } = {}) {
+// Latin faces: ligatures and pair kerning off. pdf-lib draws glyphs with plain advance widths (no TJ
+// kerning), so measuring with GPOS/GSUB would disagree with what is printed and break justification.
+export const LATIN_FONT_FEATURES = { liga: false, clig: false, dlig: false, calt: false, kern: false };
+
+export async function createFontContext(fonts, { text = '', needSans = false, features = undefined } = {}) {
   if (!fonts?.regular || !fonts?.bold || !fonts?.extraBold) throw new Error('인쇄용 서체 파일을 불러오지 못했습니다.');
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
@@ -59,7 +64,7 @@ export async function createFontContext(fonts, { text = '', needSans = false } =
   const embed = async (key, bytes) => {
     const padded = padFontBytes(bytes);
     // subset:false — pdf-lib's CJK subsetting drops glyphs; full embedding renders reliably.
-    pdfFonts[key] = await doc.embedFont(padded, { subset: false });
+    pdfFonts[key] = await doc.embedFont(padded, { subset: false, ...(features ? { features } : {}) });
     glyphFonts[key] = fontkit.create(padded);
   };
   await embed('regular', fonts.regular);
@@ -124,7 +129,14 @@ export function layoutInterior(ctx, input, design) {
     trimWidthMm = 140, trimHeightMm = 210, bleedMm = 3, pageMultiple = 4, includeToc = true, includeCopyright = true,
     structure
   } = input;
-  const { runsFor, widthOf, measureFor, pdfFonts, roleKey } = ctx;
+  const { runsFor, pdfFonts, roleKey } = ctx;
+  const latinBook = design.language === 'en';
+  // English: typographer's quotes are applied at draw time and in every measurement, so widths match print.
+  const shown = latinBook ? smartQuotes : (v) => v;
+  const widthOf = latinBook ? (key, value, size) => ctx.widthOf(key, shown(value), size) : ctx.widthOf;
+  const measureFor = latinBook
+    ? (key, size) => { const m = ctx.measureFor(key, size); return (value) => m(shown(value)); }
+    : ctx.measureFor;
   const W = mm(trimWidthMm);
   const H = mm(trimHeightMm);
   const margins = design.marginsMm;
@@ -139,7 +151,11 @@ export function layoutInterior(ctx, input, design) {
   const LPP = Math.floor((textH - size) / lead) + 1;
   const firstBaseline = H - top - size * 0.86;
   const baselineAt = (line) => firstBaseline - line * lead;
-  const bookTitle = nfc(title || '제목 없음').trim();
+  const language = design.language === 'en' ? 'en' : 'ko';
+  const LBL = labelsFor(language);
+  const bookTitle = nfc(title || LBL.untitled).trim();
+  // English books carry the copyright notice on the verso of the title page; Korean books on the last page.
+  const copyrightOnVerso = language === 'en' && includeCopyright;
 
   const F = {
     body: 'regular',
@@ -175,7 +191,7 @@ export function layoutInterior(ctx, input, design) {
   };
   const addItem = (pg, item) => {
     let x = item.x;
-    runsFor(item.font, item.text).forEach((run) => {
+    runsFor(item.font, shown(item.text)).forEach((run) => {
       pg.items.push({ ...item, font: run.font, text: run.text, x });
       noteChars(run.font, run.text);
       x += pdfFonts[run.font].widthOfTextAtSize(run.text, item.size) + item.tc * charCount(run.text);
@@ -212,7 +228,7 @@ export function layoutInterior(ctx, input, design) {
   });
   if (author) put(tp, nfc(author), 'regular', size * 1.1, ty - size * 1.6, tAlign);
   if (publisher) put(tp, nfc(publisher), F.head, size * 0.95, bottom + size * 1.5, tAlign);
-  newPage('blank');
+  const versoPage = newPage(copyrightOnVerso ? 'copyright' : 'blank');
 
   // 2) TOC
   const titled = structure.chapters.filter((c) => !c.untitled);
@@ -236,7 +252,7 @@ export function layoutInterior(ctx, input, design) {
     tocPageCount = pageIndex + 1;
     for (let i = 0; i < tocPageCount; i += 1) {
       const pg = newPage('toc');
-      if (i === 0) put(pg, '차례', F.head, size * 1.3, baselineAt(tocSink), design.titlePage === 'left' ? 'left' : 'center');
+      if (i === 0) put(pg, LBL.contents, F.head, size * 1.3, baselineAt(tocSink), design.titlePage === 'left' ? 'left' : 'center');
     }
   }
   if (pages.length % 2 === 1) newPage('blank');
@@ -269,8 +285,10 @@ export function layoutInterior(ctx, input, design) {
     if (just.overflow > 0.5) stats.overflowLines += 1;
     if (line.split) stats.splitWords += 1;
     let x = line.indent;
-    line.words.forEach((word) => {
-      addItem(page, { font: fontKey, size: fontSize, x, y, text: word, tc: just.letterSpacing });
+    line.words.forEach((word, wi) => {
+      // A dictionary hyphen is typographic, not manuscript text: drawn, never counted in `placed`.
+      const shown = line.hyphen && wi === line.words.length - 1 ? `${word}-` : word;
+      addItem(page, { font: fontKey, size: fontSize, x, y, text: shown, tc: just.letterSpacing });
       x += measure(word) + just.letterSpacing * charCount(word) + just.gap;
     });
     placed.push(line.words.join(''));
@@ -421,6 +439,8 @@ export function layoutInterior(ctx, input, design) {
     if (opener) openChapter(chapter);
 
     let first = true;
+    // English convention: the first paragraph after a heading or a break is set flush left.
+    let afterBreak = false;
     chapter.blocks.forEach((block) => {
       if (block.type === 'p') {
         const typeset = [];
@@ -429,11 +449,14 @@ export function layoutInterior(ctx, input, design) {
         const isList = !poem && !!marker;
         if (isList) stats.listItems += 1;
         const hang = isList ? measureBody(marker[1]) + spaceW : hangW;
+        const flush = language === 'en' && (first || afterBreak);
         block.lines.forEach((value, idx) => {
           const subMarker = isList && idx > 0 ? value.match(LIST_MARKER_RE) : null;
           breakLine(value, {
             width: textW,
-            indent: isList ? (idx === 0 || subMarker ? 0 : hang) : (idx === 0 ? indentW : 0),
+            hyphenate: language === 'en' && !poem ? hyphenationPoints : null,
+            hyphenWidth: language === 'en' ? measureBody('-') : 0,
+            indent: isList ? (idx === 0 || subMarker ? 0 : hang) : (idx === 0 && !flush ? indentW : 0),
             hangIndent: isList ? (subMarker ? measureBody(subMarker[1]) + spaceW : hang) : (poem ? hangW : 0),
             measure: measureBody,
             spaceWidth: spaceW
@@ -442,6 +465,7 @@ export function layoutInterior(ctx, input, design) {
         if (design.stanzaGapLines && !first && cursor > 0 && cursor < LPP) cursor += design.stanzaGapLines;
         placeLines(typeset, { align: isList ? 'justify' : design.align }, { keepTogether: poem });
         first = false;
+        afterBreak = false;
         return;
       }
       if (block.type === 'section') {
@@ -457,6 +481,7 @@ export function layoutInterior(ctx, input, design) {
         });
         cursor += 1;
         first = false;
+        afterBreak = true;
         return;
       }
       // scene break: printed exactly as written, centred
@@ -466,6 +491,7 @@ export function layoutInterior(ctx, input, design) {
       placed.push(block.text.replace(/\s+/g, ''));
       cursor += 2;
       first = false;
+      afterBreak = true;
     });
     // Runt page: a chapter whose last page carries only one or two lines wastes a leaf
     // and reads as a mistake. Counted so the leading optimiser can pull those lines back.
@@ -476,22 +502,22 @@ export function layoutInterior(ctx, input, design) {
   const copyrightRows = [];
   if (includeCopyright) {
     copyrightRows.push(['', bookTitle]);
-    if (firstEdition) copyrightRows.push(['초판 1쇄 펴낸날', nfc(firstEdition)]);
-    if (author) copyrightRows.push(['지은이', nfc(author)]);
-    if (publisher) copyrightRows.push(['펴낸곳', nfc(publisher)]);
-    if (registration) copyrightRows.push(['출판등록', nfc(registration)]);
-    if (contact) copyrightRows.push(['연락처', nfc(contact)]);
+    if (firstEdition) copyrightRows.push([LBL.firstEdition, nfc(firstEdition)]);
+    if (author) copyrightRows.push([LBL.author, nfc(author)]);
+    if (publisher) copyrightRows.push([LBL.publisher, nfc(publisher)]);
+    if (registration) copyrightRows.push([LBL.registration, nfc(registration)]);
+    if (contact) copyrightRows.push([LBL.contact, nfc(contact)]);
     if (isbn) copyrightRows.push(['ISBN', String(isbn)]);
-    if (price) copyrightRows.push(['값', `${String(price).replace(/[^0-9,]/g, '')}원`]);
+    if (price) copyrightRows.push([LBL.price, priceText(language, price)]);
   }
   const multiple = Math.max(2, Number(pageMultiple) || 2);
-  const reserved = includeCopyright ? 1 : 0;
+  const reserved = includeCopyright && !copyrightOnVerso ? 1 : 0;
   while ((pages.length + reserved) % multiple !== 0) {
     newPage('blank');
     stats.paddingPages += 1;
   }
   if (includeCopyright) {
-    const cp = newPage('copyright');
+    const cp = copyrightOnVerso ? versoPage : newPage('copyright');
     const cpSize = Math.min(size * 0.82, lead * 0.62);
     let line = LPP - copyrightRows.length - 1;
     const labelW = Math.max(...copyrightRows.slice(1).map(([k]) => widthOf('regular', k, cpSize)), 0) + mm(5);
@@ -630,20 +656,21 @@ export async function buildInteriorPdf({
   designProfile = 'humanities',
   density = 'standard',
   optimize = true,
+  language = 'ko',
   fonts,
   generatedAt = new Date().toISOString()
 } = {}) {
   if (!String(manuscript || '').trim()) throw new Error('조판할 원고가 없습니다.');
   const bookTitle = nfc(title || '제목 없음').trim();
   const structure = parseBookStructure(manuscript, { title: bookTitle });
-  const base = resolveDesign(designProfile, trimWidthMm, trimHeightMm, { density });
+  const base = resolveDesign(designProfile, trimWidthMm, trimHeightMm, { density, language });
   const needSans = base.headingFont === 'sans' || base.runningHead?.font === 'sans' || base.section?.font === 'sans';
-  const ctx = await createFontContext(fonts, { text: `${manuscript}${title}${author}${publisher}`, needSans });
+  const ctx = await createFontContext(fonts, { text: `${manuscript}${title}${author}${publisher}`, needSans, features: language === 'en' ? LATIN_FONT_FEATURES : undefined });
 
   const input = { title, author, publisher, isbn, price, firstEdition, registration, contact, trimWidthMm, trimHeightMm, bleedMm, pageMultiple, includeToc, includeCopyright, structure };
   const deltas = optimize ? [0, -0.04, 0.04] : [0];
   const candidates = deltas.map((leadingDelta) => {
-    const design = resolveDesign(designProfile, trimWidthMm, trimHeightMm, { density, leadingDelta });
+    const design = resolveDesign(designProfile, trimWidthMm, trimHeightMm, { density, leadingDelta, language });
     const layout = layoutInterior(ctx, input, design);
     return { leadingDelta, design, layout, score: scoreLayout(layout, { leadingDelta }) };
   });
@@ -689,7 +716,8 @@ export async function buildInteriorPdf({
       opener: design.opener.style,
       runningHead: design.runningHead ? `${design.runningHead.verso}/${design.runningHead.recto}` : 'none',
       folio: design.folio,
-      headingFont: ctx.sansAvailable && design.headingFont === 'sans' ? '나눔고딕' : '나눔명조',
+      headingFont: ctx.sansAvailable && design.headingFont === 'sans' ? '나눔고딕' : (language === 'en' ? 'EB Garamond' : '나눔명조'),
+      language,
       candidates: candidates.map((c) => ({
         leadingRatio: c.design.leadingRatio,
         linesPerPage: c.layout.geometry.LPP,
@@ -722,9 +750,9 @@ export async function buildInteriorPdf({
         fallbackChars,
         embedding: 'full (CID TrueType, Identity-H)',
         license: [
-          'SIL Open Font License 1.1 (Nanum Myeongjo',
+          language === 'en' ? 'SIL Open Font License 1.1 (EB Garamond' : 'SIL Open Font License 1.1 (Nanum Myeongjo',
           ctx.sansAvailable ? '; Nanum Gothic' : '',
-          ctx.pdfFonts.fallback ? '; ooOS Fallback Serif from Noto Serif KR' : '',
+          ctx.pdfFonts.fallback ? (language === 'en' ? '; Nanum Myeongjo for Hangul' : '; ooOS Fallback Serif from Noto Serif KR') : '',
           ')'
         ].join('')
       },

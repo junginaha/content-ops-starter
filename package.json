@@ -15,6 +15,7 @@
         "dayjs": "^1.11.11",
         "front-matter": "^4.0.2",
         "glob": "^10.4.2",
+        "hyphen": "^1.14.1",
         "leaflet": "^1.9.4",
         "markdown-to-jsx": "^7.7.3",
         "marked": "^14.1.2",

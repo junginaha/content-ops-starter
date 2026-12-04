@@ -9,6 +9,11 @@ const NUMBERED_RE = /^(\d{1,2})[.)]\s+(.+)$/;
 const BARE_NUMERAL_RE = /^(\d{1,3}|[IVX]{1,6}|[Ⅰ-Ⅻ])$/;
 const MD_HEADING_RE = /^(#{1,3})\s+(.+)$/;
 const SCENE_BREAK_RE = /^(?:(?:\*\s*){1,5}|(?:＊\s*){1,5}|(?:-\s*){3,}|(?:—\s*){1,3}|[◇◆○●□■※·•∗⁂]+(?:\s*[◇◆○●□■※·•∗⁂]+)*)$/;
+// "제 1 장" → "제1장" (Korean convention); "Chapter  1" → "Chapter 1" (Latin keeps its word space).
+function chapterLabel(raw) {
+  const value = String(raw || '').trim();
+  return /^제/.test(value) ? value.replace(/\s+/g, '') : value.replace(/\s+/g, ' ');
+}
 const SENTENCE_END_RE = /[.!?。…”"’'」』)]$/;
 
 function splitBlocks(text) {
@@ -25,12 +30,12 @@ function classifyHeading(line) {
     const level = md[1].length === 1 ? 'chapter' : 'section';
     const inner = md[2].trim();
     const ch = inner.match(CHAPTER_RE);
-    if (level === 'chapter' && ch) return { level, label: ch[1].replace(/\s+/g, ''), title: ch[2].trim() };
+    if (level === 'chapter' && ch) return { level, label: chapterLabel(ch[1]), title: ch[2].trim() };
     return { level, label: '', title: inner };
   }
   if (line.length > 60) return null;
   const ch = line.match(CHAPTER_RE);
-  if (ch) return { level: 'chapter', label: ch[1].replace(/\s+(?=\d)|(?<=\d)\s+/g, ''), title: ch[2].trim() };
+  if (ch) return { level: 'chapter', label: chapterLabel(ch[1]), title: ch[2].trim() };
   const named = line.match(NAMED_RE);
   if (named) return { level: 'chapter', label: '', title: line.trim() };
   if (BARE_NUMERAL_RE.test(line)) return { level: 'chapter', label: line, title: '' };

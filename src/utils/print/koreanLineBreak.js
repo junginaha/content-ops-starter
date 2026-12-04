@@ -95,7 +95,11 @@ export function breakLine(text, {
   measure,
   spaceWidth,
   looseRatio = 0.12,
-  hangIndent = 0
+  hangIndent = 0,
+  // Latin books: (word) => break offsets from dictionary hyphenation; null for Korean.
+  hyphenate = null,
+  hyphenWidth = 0,
+  maxConsecutiveHyphens = 2
 }) {
   const words = String(text || '').split(/[ \t　]+/).filter(Boolean);
   const lines = [];
@@ -104,10 +108,12 @@ export function breakLine(text, {
   let current = [];
   let currentWidth = indent;
   let lineIndent = indent;
+  let hyphenRun = 0;
   const queue = words.slice();
 
-  const pushLine = (split = false) => {
-    lines.push({ words: current, indent: lineIndent, last: false, naturalWidth: currentWidth, split });
+  const pushLine = (split = false, hyphen = false) => {
+    hyphenRun = hyphen ? hyphenRun + 1 : 0;
+    lines.push({ words: current, indent: lineIndent, last: false, naturalWidth: currentWidth, split, hyphen });
     current = [];
     // Continuation lines: hanging indent (poetry wraps, list items); 0 for ordinary prose.
     lineIndent = hangIndent;
@@ -139,6 +145,28 @@ export function breakLine(text, {
       pushLine(true);
       if (tail) queue.unshift(tail);
       continue;
+    }
+
+    // Latin: hyphenate the next word when the line would otherwise set loose (gaps stretched > 35%).
+    if (hyphenate && hyphenRun < maxConsecutiveHyphens) {
+      const gaps = Math.max(1, current.length - 1);
+      const slack = lineWidth - currentWidth;
+      if (slack / gaps > spaceWidth * 0.35) {
+        const list = chars(word);
+        let best = 0;
+        for (const point of hyphenate(word)) {
+          if (measure(list.slice(0, point).join('')) + hyphenWidth <= avail + 0.01) best = point;
+          else break;
+        }
+        if (best > 0) {
+          const head = list.slice(0, best).join('');
+          current.push(head);
+          currentWidth += gap + measure(head) + hyphenWidth;
+          pushLine(true, true);
+          queue.unshift(list.slice(best).join(''));
+          continue;
+        }
+      }
     }
 
     // Line is getting loose: fill the remainder with the head of the next Hangul word.

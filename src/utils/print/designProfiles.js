@@ -107,14 +107,18 @@ export const DENSITY_OPTIONS = [
 const r1 = (v) => Math.round(v * 10) / 10;
 
 /** Resolve a profile into concrete tokens for a trim size. */
-export function resolveDesign(profileKey = 'humanities', trimWidthMm = 140, trimHeightMm = 210, { density = 'standard', leadingDelta = 0 } = {}) {
+export function resolveDesign(profileKey = 'humanities', trimWidthMm = 140, trimHeightMm = 210, { density = 'standard', leadingDelta = 0, language = 'ko' } = {}) {
   const base = DESIGN_PROFILES[profileKey] || DESIGN_PROFILES.humanities;
   const dens = DENSITY_OPTIONS.find((d) => d.key === density) || DENSITY_OPTIONS[1];
   const w = Number(trimWidthMm);
   const h = Number(trimHeightMm);
-  const sizeBase = w <= 130 ? 9.5 : w >= 170 ? 10.5 : 10;
+  const latin = language === 'en';
+  // Latin text (EB Garamond, small x-height) is set larger and tighter than Hangul:
+  // ~11pt on 6×9in with leading ≈1.35, the usual range for English trade books.
+  const sizeBase = latin ? (w <= 130 ? 10.5 : w >= 170 ? 11.5 : 11) : (w <= 130 ? 9.5 : w >= 170 ? 10.5 : 10);
   const bodySize = Math.round(sizeBase * base.bodyScale * 100) / 100;
-  const leadingRatio = Math.round((base.leading + dens.leadingDelta + leadingDelta) * 1000) / 1000;
+  const leadingBase = latin ? base.leading - 0.37 : base.leading;
+  const leadingRatio = Math.round((leadingBase + dens.leadingDelta + leadingDelta) * 1000) / 1000;
   return {
     ...base,
     density: dens.key,
@@ -127,8 +131,11 @@ export function resolveDesign(profileKey = 'humanities', trimWidthMm = 140, trim
       inner: r1(w * base.margins.inner * dens.marginScale),
       outer: r1(w * base.margins.outer * dens.marginScale)
     },
-    spaceEm: 0.28,
-    maxLetterSpacingEm: 0.06
+    language: latin ? 'en' : 'ko',
+    indentEm: latin && base.indentEm ? 1.2 : base.indentEm,
+    spaceEm: latin ? 0.25 : 0.28,
+    // Letter-spacing is a Hangul justification tool; Latin lines justify on word gaps and hyphens.
+    maxLetterSpacingEm: latin ? 0.004 : 0.06
   };
 }
 

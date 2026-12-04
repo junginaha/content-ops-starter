@@ -17,6 +17,7 @@ import {
 import { evaluateReleaseReadiness } from '../utils/preflight';
 import { evaluatePrintPdf, inspectPdfBytes, inspectPdfFile } from '../utils/pdfPreflight';
 import { DEFAULT_PRINT_OPTIONS, PRINT_HUMAN_GATES, TRIM_PRESETS } from '../utils/print/presets';
+import { resolveBookLanguage } from '../utils/print/languageDetect';
 import { analyzeForDesign } from '../utils/print/designAnalysis';
 import { parseBookStructure } from '../utils/print/bookStructure';
 import { DENSITY_OPTIONS, DESIGN_PROFILES, profileUsesSans } from '../utils/print/designProfiles';
@@ -361,6 +362,8 @@ export default function OneDayBooksOS() {
   }
 
   const printOptions = { ...DEFAULT_PRINT_OPTIONS, ...(project.printOptions || {}) };
+  const bookLanguage = resolveBookLanguage(printOptions.language, `${project.title || ''}\n${processedManuscript || manuscript || ''}`);
+  const kdpTarget = printOptions.target === 'kdp';
   const printGates = { ...EMPTY_PROJECT.printGates, ...(project.printGates || {}) };
   const printGatesPassed = PRINT_HUMAN_GATES.every((gate) => printGates[gate.key]);
   const designAnalysis = useMemo(() => {
@@ -399,6 +402,14 @@ export default function OneDayBooksOS() {
         ...(p.printSpec || EMPTY_PROJECT.printSpec),
         trimWidthMm: preset.widthMm,
         trimHeightMm: preset.heightMm
+      },
+      // A KDP trim switches the target to Amazon KDP (even page count, KDP bleed and spine);
+      // a domestic trim switches back to the press settings.
+      printOptions: {
+        ...DEFAULT_PRINT_OPTIONS,
+        ...(p.printOptions || {}),
+        target: preset.target === 'kdp' ? 'kdp' : 'press',
+        pageMultiple: preset.target === 'kdp' ? 2 : ((p.printOptions || {}).target === 'kdp' ? 4 : ((p.printOptions || {}).pageMultiple ?? 4))
       }
     }));
   }
@@ -670,7 +681,8 @@ export default function OneDayBooksOS() {
         includeFallback: printModule.needsFallbackFont(
           `${source}${project.title}${project.author}${printOptions.publisher}${printOptions.subtitle}`
         ),
-        includeSans: profileUsesSans(chosenProfile)
+        includeSans: profileUsesSans(chosenProfile),
+        includeLatin: bookLanguage === 'en'
       });
       const frontImage = coverImageFile
         ? { bytes: new Uint8Array(await coverImageFile.arrayBuffer()) }
@@ -1335,6 +1347,41 @@ export default function OneDayBooksOS() {
                     </select>
                   </label>
                   <label>
+                    <span>언어 Language</span>
+                    <select value={printOptions.language || 'auto'} onChange={(e) => updatePrintOption('language', e.target.value)}>
+                      <option value="auto">자동 Auto ({bookLanguage === 'en' ? 'English' : '한국어'})</option>
+                      <option value="ko">한국어 Korean</option>
+                      <option value="en">영어 English</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>출간처 Target</span>
+                    <select
+                      value={kdpTarget ? 'kdp' : 'press'}
+                      onChange={(e) => setProject((p) => ({
+                        ...p,
+                        printOptions: {
+                          ...DEFAULT_PRINT_OPTIONS,
+                          ...(p.printOptions || {}),
+                          target: e.target.value,
+                          pageMultiple: e.target.value === 'kdp' ? 2 : 4
+                        }
+                      }))}
+                    >
+                      <option value="press">국내 인쇄소 Press</option>
+                      <option value="kdp">아마존 KDP Amazon KDP</option>
+                    </select>
+                  </label>
+                  {kdpTarget && (
+                    <label>
+                      <span>KDP 종이 Paper</span>
+                      <select value={printOptions.kdpPaper || 'white'} onChange={(e) => updatePrintOption('kdpPaper', e.target.value)}>
+                        <option value="white">흰색 White</option>
+                        <option value="cream">미색 Cream</option>
+                      </select>
+                    </label>
+                  )}
+                  <label>
                     <span>출판사</span>
                     <input
                       value={printOptions.publisher}
@@ -1343,12 +1390,12 @@ export default function OneDayBooksOS() {
                     />
                   </label>
                   <label>
-                    <span>정가 (원)</span>
+                    <span>{bookLanguage === 'en' ? '정가 Price' : '정가 (원)'}</span>
                     <input
-                      inputMode="numeric"
+                      inputMode={bookLanguage === 'en' ? 'text' : 'numeric'}
                       value={printOptions.price}
                       onChange={(e) => updatePrintOption('price', e.target.value)}
-                      placeholder="예: 18,000"
+                      placeholder={bookLanguage === 'en' ? '예: $16.99' : '예: 18,000'}
                     />
                   </label>
                   <label>
@@ -1367,14 +1414,16 @@ export default function OneDayBooksOS() {
                       placeholder="등록번호 · 등록일"
                     />
                   </label>
-                  <label>
-                    <span>종이 두께 mm/장</span>
-                    <input
-                      inputMode="decimal"
-                      value={printOptions.paperCaliperMm}
-                      onChange={(e) => updatePrintOption('paperCaliperMm', e.target.value)}
-                    />
-                  </label>
+                  {!kdpTarget && (
+                    <label>
+                      <span>종이 두께 mm/장</span>
+                      <input
+                        inputMode="decimal"
+                        value={printOptions.paperCaliperMm}
+                        onChange={(e) => updatePrintOption('paperCaliperMm', e.target.value)}
+                      />
+                    </label>
+                  )}
                   <label>
                     <span>날개 mm</span>
                     <input

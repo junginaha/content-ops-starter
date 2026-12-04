@@ -24,7 +24,7 @@ import {
   closePath
 } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { padFontBytes, PT_PER_MM } from './interiorPdf';
+import { padFontBytes, PT_PER_MM, LATIN_FONT_FEATURES } from './interiorPdf';
 import { nfc } from './bookStructure';
 import { typeOn, cmykLuminance } from './coverGenome';
 
@@ -331,6 +331,7 @@ export async function buildCoverPdf({
   style = 'humanities',
   genome = null,
   guide = false,
+  language = 'ko',
   generatedAt = new Date().toISOString()
 } = {}) {
   if (!fonts?.regular || !fonts?.bold || !fonts?.extraBold) throw new Error('표지용 서체 파일을 불러오지 못했습니다.');
@@ -344,9 +345,9 @@ export async function buildCoverPdf({
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const f = {
-    regular: await doc.embedFont(padFontBytes(fonts.regular), { subset: false }),
-    bold: await doc.embedFont(padFontBytes(fonts.bold), { subset: false }),
-    extraBold: await doc.embedFont(padFontBytes(fonts.extraBold), { subset: false })
+    regular: await doc.embedFont(padFontBytes(fonts.regular), { subset: false, ...(language === 'en' ? { features: LATIN_FONT_FEATURES } : {}) }),
+    bold: await doc.embedFont(padFontBytes(fonts.bold), { subset: false, ...(language === 'en' ? { features: LATIN_FONT_FEATURES } : {}) }),
+    extraBold: await doc.embedFont(padFontBytes(fonts.extraBold), { subset: false, ...(language === 'en' ? { features: LATIN_FONT_FEATURES } : {}) })
   };
   const useSans = !guide && style === 'practical' && fonts.sansBold && fonts.sansExtraBold;
   if (useSans) {
@@ -648,7 +649,7 @@ export async function buildCoverPdf({
         drawTextOps(ops, keys.regular, f.regular, es, ex0, ey, line);
         ey -= lead;
       });
-      drawTextOps(ops, keys.regular, f.regular, 8.5, ex0, ey - mm(3), `— 『${safeTitle}』 중에서`);
+      drawTextOps(ops, keys.regular, f.regular, 8.5, ex0, ey - mm(3), language === 'en' ? `— from ${safeTitle}` : `— 『${safeTitle}』 중에서`);
     }
     if (genome) {
       ops.push(fillC(backInk));
@@ -684,7 +685,7 @@ export async function buildCoverPdf({
         const lw2 = f.regular.widthOfTextAtSize(hr[2], textSize);
         drawTextOps(ops, keys.regular, f.regular, textSize, x0 + 50 * moduleW + (42 * moduleW - lw2) / 2, y0 - guardExtra - textSize * 0.2, hr[2]);
         if (price) {
-          const pt = `값 ${formatPrice(price)}원`;
+          const pt = language === 'en' ? String(price).trim() : `값 ${formatPrice(price)}원`;
           const pw = f.bold.widthOfTextAtSize(pt, 9);
           drawTextOps(ops, keys.bold, f.bold, 9, x0 + codeW - pw, y0 + barH + mm(7), pt);
         }
@@ -719,7 +720,7 @@ export async function buildCoverPdf({
     } else {
       warnings.push('ISBN이 없어 뒤표지 바코드를 넣지 않았습니다 — 발급 후 재생성하세요.');
       if (price) {
-        const pt = `값 ${formatPrice(price)}원`;
+        const pt = language === 'en' ? String(price).trim() : `값 ${formatPrice(price)}원`;
         const pw = f.bold.widthOfTextAtSize(pt, 9);
         ops.push(fillC(backInk));
         drawTextOps(ops, keys.bold, f.bold, 9, backX + backW - mm(10) - pw, B + mm(14), pt);

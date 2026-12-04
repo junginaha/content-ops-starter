@@ -5,7 +5,11 @@ export const TRIM_PRESETS = [
   { key: '128x188', label: '46판 128×188mm', widthMm: 128, heightMm: 188 },
   { key: '148x210', label: '국판(A5) 148×210mm', widthMm: 148, heightMm: 210 },
   { key: '152x225', label: '신국판 152×225mm', widthMm: 152, heightMm: 225 },
-  { key: '176x248', label: '크라운판 176×248mm', widthMm: 176, heightMm: 248 }
+  { key: '176x248', label: '크라운판 176×248mm', widthMm: 176, heightMm: 248 },
+  // Amazon KDP paperback trims (inches → mm). Choosing one switches the target to KDP.
+  { key: 'kdp-5x8', label: 'KDP 5×8in (127×203.2mm)', widthMm: 127, heightMm: 203.2, target: 'kdp' },
+  { key: 'kdp-5.5x8.5', label: 'KDP 5.5×8.5in (139.7×215.9mm)', widthMm: 139.7, heightMm: 215.9, target: 'kdp' },
+  { key: 'kdp-6x9', label: 'KDP 6×9in (152.4×228.6mm)', widthMm: 152.4, heightMm: 228.6, target: 'kdp' }
 ];
 
 export const DEFAULT_PRINT_OPTIONS = {
@@ -24,7 +28,10 @@ export const DEFAULT_PRINT_OPTIONS = {
   coverPaper: '',
   designProfile: 'auto',
   density: 'standard',
-  optimize: true
+  optimize: true,
+  language: 'auto',
+  target: 'press',
+  kdpPaper: 'white'
 };
 
 export const PRINT_HUMAN_GATES = [
