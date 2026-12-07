@@ -74,6 +74,7 @@ const EMPTY_PROJECT = {
     version: false
   },
   notes: '',
+  approval: null,
   fileName: '',
   charCount: 0
 };
@@ -131,6 +132,8 @@ function splitTextIntoChunks(text, maxChars = 8500) {
 
 export default function OneDayBooksOS() {
   const [project, setProject] = useState(EMPTY_PROJECT);
+  const [approverName, setApproverName] = useState('');
+  const [approvalError, setApprovalError] = useState('');
   const [now, setNow] = useState(Date.now());
   const [loaded, setLoaded] = useState(false);
   const [manuscript, setManuscript] = useState('');
@@ -431,6 +434,34 @@ export default function OneDayBooksOS() {
   const printOptions = { ...DEFAULT_PRINT_OPTIONS, ...(project.printOptions || {}) };
   const printGates = { ...EMPTY_PROJECT.printGates, ...(project.printGates || {}) };
   const printGatesPassed = PRINT_HUMAN_GATES.every((gate) => printGates[gate.key]);
+  // A signed production approval applies only to this exact local work state.
+  // Any edit to manuscript, project metadata, gates or generated package invalidates it.
+  const approvalScope = JSON.stringify({
+    projectId: project.projectId,
+    title: project.title,
+    author: project.author,
+    isbn: project.isbn,
+    objective: project.objective,
+    printSpec: project.printSpec,
+    printOptions: project.printOptions,
+    manuscript,
+    processedManuscript,
+    qa: project.qa,
+    printGates,
+    packageGeneratedAt: printPkg?.report?.generatedAt || null,
+    packageStatus: printPkg?.report?.status || null
+  });
+  const signedApproval = project.approval?.scope === approvalScope ? project.approval : null;
+  const paperProduction = /종이책/.test(project.objective || '');
+  const approvalBlockers = [
+    ...(!manuscript?.trim() ? ['원고 미등록'] : []),
+    ...(!project.title?.trim() || !project.author?.trim() ? ['책 제목·저자 확인 필요'] : []),
+    ...(qaCount !== QA_GATES.length ? ['출간 검수 4항목 승인 필요'] : []),
+    ...(paperProduction && (!printPkg?.report || printPkg.report.status !== 'PRINT_CANDIDATE') ? ['인쇄 패키지 자동검수 통과 필요'] : []),
+    ...(paperProduction && !printGatesPassed ? ['인쇄 전 사람 승인 완료 필요'] : []),
+    ...(!paperProduction && !releaseReadiness.ready ? ['전자책 출간 검사 통과 필요'] : [])
+  ];
+
   const designAnalysis = useMemo(() => {
     const source = processedManuscript || manuscript;
     return source ? analyzeForDesign(source, { title: project.title }) : null;
@@ -512,6 +543,69 @@ export default function OneDayBooksOS() {
       ...p,
       qa: { ...p.qa, [key]: !p.qa[key] }
     }));
+  }
+
+
+  async function approveProductionHandoff() {
+    setApprovalError('');
+    if (!approverName.trim()) {
+      setApprovalError('승인자 이름을 입력하세요.');
+      return;
+    }
+    if (approvalBlockers.length) {
+      setApprovalError('승인을 진행할 수 없습니다: ' + approvalBlockers.join(' · '));
+      return;
+    }
+    const approval = {
+      schema: 'ooos.production-approval.v1',
+      signedAt: new Date().toISOString(),
+      approver: approverName.trim(),
+      projectId: project.projectId,
+      scope: approvalScope,
+      packageFile: paperProduction ? printPkg?.fileName : releaseResult?.fileName || null,
+      mode: paperProduction ? 'print' : 'digital',
+      status: 'INTERNAL_SIGNOFF_ONLY'
+    };
+    // Persist before showing success; IndexedDB failure must not create false approval.
+    try {
+      await saveSnapshot({
+        projectId: project.projectId,
+        label: '제작 인계 승인 · ' + approval.approver,
+        project: { ...project, approval },
+        manuscript,
+        processedManuscript,
+        aiDraft,
+        engineAnalysis
+      });
+      setProject((current) => ({ ...current, approval }));
+      setSnapshots(await listSnapshots(project.projectId, 12));
+    } catch (error) {
+      setApprovalError('승인 기록 저장에 실패했습니다: ' + (error?.message || '로컬 저장 오류'));
+    }
+  }
+
+  function downloadProductionHandoff() {
+    if (!signedApproval || approvalBlockers.length) {
+      setApprovalError('현재 원고와 제작 파일에 유효한 승인 기록이 없습니다. 다시 검수하고 승인하세요.');
+      return;
+    }
+    const payload = {
+      schema: 'ooos.production-handoff.v1',
+      status: 'INTERNAL_SIGNOFF_ONLY',
+      notice: '이 파일은 내부 제작 인계 문서이며 실제 인쇄소 발주나 납품 승인을 의미하지 않습니다.',
+      generatedAt: new Date().toISOString(),
+      approval: { ...signedApproval, scope: undefined },
+      book: { title: project.title, author: project.author, isbn: project.isbn, objective: project.objective },
+      printSpec: paperProduction ? project.printSpec : null,
+      packageName: signedApproval.packageFile,
+      packageStatus: paperProduction ? printPkg?.report?.status : releaseReadiness.ready ? 'CHECKS_PASSED' : 'BLOCKED',
+      checks: paperProduction ? printPkg?.report?.checks : releaseReadiness.checks,
+      humanGates: { editorial: project.qa, print: paperProduction ? printGates : null },
+      warnings: paperProduction ? printPkg?.report?.warnings : releaseReadiness.warnings,
+      externalStepsRequired: paperProduction ? ['인쇄소 PDF 사양 재확인', '교정쇄 승인', '실제 발주와 배송'] : ['유통사 EPUB 검증', '유통 계약과 등록']
+    };
+    const safeTitle = (project.title || 'book').replace(/[^0-9a-zA-Z가-힣_-]+/g, '_');
+    downloadText(`${safeTitle}_production_handoff.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
   }
 
   function resetProject() {
@@ -1964,6 +2058,28 @@ export default function OneDayBooksOS() {
             ))}
           </div>
 
+          <div className="production-handoff" aria-label="제작 승인과 인계">
+            <div className="section-head">
+              <div>
+                <div className="kicker">PRODUCTION HANDOFF</div>
+                <h3>최종 제작 승인</h3>
+              </div>
+              <span className={`status-pill ${signedApproval ? 'ready' : ''}`}>{signedApproval ? '내부 승인 기록됨' : '승인 대기'}</span>
+            </div>
+            <p className="muted">승인은 현재 원고·출판 사양·검수 결과에만 적용됩니다. 내용을 변경하거나 패키지를 다시 생성하면 기존 승인은 무효가 됩니다.</p>
+            {approvalBlockers.length > 0 && (
+              <div className="warning-list">{approvalBlockers.map((message) => <div key={message}>확인 · {message}</div>)}</div>
+            )}
+            {signedApproval && <p className="file-info">승인: {signedApproval.approver} · {new Date(signedApproval.signedAt).toLocaleString('ko-KR')} · 내부 인계용</p>}
+            <label><span>승인자 이름</span><input value={approverName} onChange={(event) => setApproverName(event.target.value)} placeholder="담당 편집자 또는 제작 책임자" /></label>
+            <div className="button-row">
+              <button className="primary" type="button" disabled={approvalBlockers.length > 0 || !approverName.trim()} onClick={approveProductionHandoff}>현재 제작본 승인</button>
+              <button className="secondary" type="button" disabled={!signedApproval || approvalBlockers.length > 0} onClick={downloadProductionHandoff}>제작 인계서 JSON 다운로드</button>
+            </div>
+            {approvalError && <div className="error-box" role="alert">{approvalError}</div>}
+            <p className="muted">실제 인쇄 발주·서버 승인·전자서명·고객 계정 권한은 아직 연결되지 않았습니다.</p>
+          </div>
+
           <label className="notes">
             <span>이슈 · 재작업</span>
             <textarea
@@ -2090,6 +2206,11 @@ export default function OneDayBooksOS() {
         .photo-fields input, .photo-fields select { width: 100%; }
         .photo-rights { display: flex; align-items: center; gap: 6px; }
         .photo-rights input { width: auto; }
+        .production-handoff { margin: 20px 0; padding: 18px; border: 1px solid #c8bcab; background: #fffaf0; border-radius: 14px; }
+        .production-handoff h3 { margin: 5px 0; font-size: 21px; }
+        .production-handoff label { display: block; margin: 16px 0; }
+        .production-handoff .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
+        .production-handoff button { margin-top: 0; }
         .home-dashboard { margin: 18px 0 24px; border: 1px solid #d2c9ba; background: rgba(255,255,255,.68); border-radius: 18px; padding: clamp(16px, 3vw, 24px); min-width: 0; }
         .home-heading, .home-current-top, .home-current-bottom, .home-library-heading { display: flex; justify-content: space-between; gap: 14px; align-items: center; }
         .home-heading { align-items: flex-start; }
