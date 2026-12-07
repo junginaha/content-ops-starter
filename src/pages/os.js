@@ -134,6 +134,7 @@ export default function OneDayBooksOS() {
   const [project, setProject] = useState(EMPTY_PROJECT);
   const [approverName, setApproverName] = useState('');
   const [approvalError, setApprovalError] = useState('');
+  const [approvalHash, setApprovalHash] = useState({ source: '', digest: '' });
   const [now, setNow] = useState(Date.now());
   const [loaded, setLoaded] = useState(false);
   const [manuscript, setManuscript] = useState('');
@@ -451,7 +452,21 @@ export default function OneDayBooksOS() {
     packageGeneratedAt: printPkg?.report?.generatedAt || null,
     packageStatus: printPkg?.report?.status || null
   });
-  const signedApproval = project.approval?.scope === approvalScope ? project.approval : null;
+  // Store only a SHA-256 digest; never copy the full manuscript into localStorage.
+  useEffect(() => {
+    let cancelled = false;
+    if (!globalThis.crypto?.subtle) return undefined;
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(approvalScope))
+      .then((buffer) => {
+        if (cancelled) return;
+        const digest = Array.from(new Uint8Array(buffer), (v) => v.toString(16).padStart(2, '0')).join('');
+        setApprovalHash({ source: approvalScope, digest });
+      })
+      .catch(() => { if (!cancelled) setApprovalHash({ source: '', digest: '' }); });
+    return () => { cancelled = true; };
+  }, [approvalScope]);
+  const currentApprovalDigest = approvalHash.source === approvalScope ? approvalHash.digest : '';
+  const signedApproval = currentApprovalDigest && project.approval?.scope === currentApprovalDigest ? project.approval : null;
   const paperProduction = /종이책/.test(project.objective || '');
   const approvalBlockers = [
     ...(!manuscript?.trim() ? ['원고 미등록'] : []),
@@ -552,6 +567,10 @@ export default function OneDayBooksOS() {
       setApprovalError('승인자 이름을 입력하세요.');
       return;
     }
+    if (!currentApprovalDigest) {
+      setApprovalError('원고 검증값을 준비하지 못했습니다. 보안 연결에서 다시 시도해 주세요.');
+      return;
+    }
     if (approvalBlockers.length) {
       setApprovalError('승인을 진행할 수 없습니다: ' + approvalBlockers.join(' · '));
       return;
@@ -561,7 +580,7 @@ export default function OneDayBooksOS() {
       signedAt: new Date().toISOString(),
       approver: approverName.trim(),
       projectId: project.projectId,
-      scope: approvalScope,
+      scope: currentApprovalDigest,
       packageFile: paperProduction ? printPkg?.fileName : releaseResult?.fileName || null,
       mode: paperProduction ? 'print' : 'digital',
       status: 'INTERNAL_SIGNOFF_ONLY'
@@ -2073,7 +2092,7 @@ export default function OneDayBooksOS() {
             {signedApproval && <p className="file-info">승인: {signedApproval.approver} · {new Date(signedApproval.signedAt).toLocaleString('ko-KR')} · 내부 인계용</p>}
             <label><span>승인자 이름</span><input value={approverName} onChange={(event) => setApproverName(event.target.value)} placeholder="담당 편집자 또는 제작 책임자" /></label>
             <div className="button-row">
-              <button className="primary" type="button" disabled={approvalBlockers.length > 0 || !approverName.trim()} onClick={approveProductionHandoff}>현재 제작본 승인</button>
+              <button className="primary" type="button" disabled={approvalBlockers.length > 0 || !approverName.trim() || !currentApprovalDigest} onClick={approveProductionHandoff}>현재 제작본 승인</button>
               <button className="secondary" type="button" disabled={!signedApproval || approvalBlockers.length > 0} onClick={downloadProductionHandoff}>제작 인계서 JSON 다운로드</button>
             </div>
             {approvalError && <div className="error-box" role="alert">{approvalError}</div>}
