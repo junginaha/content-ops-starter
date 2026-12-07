@@ -115,3 +115,39 @@ export async function deleteSnapshot(id) {
     db.close();
   }
 }
+
+
+/**
+ * Return the newest saved snapshot per project without modifying the existing
+ * snapshot schema. Stored manuscripts stay in IndexedDB; callers should only
+ * render lightweight metadata until a project is deliberately opened.
+ */
+export async function listProjectLibrary(limit = 30) {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const rows = await requestToPromise(tx.objectStore(STORE_NAME).getAll());
+    const latest = new Map();
+    for (const snapshot of rows || []) {
+      if (!snapshot.projectId) continue;
+      const prior = latest.get(snapshot.projectId);
+      if (!prior || (snapshot.createdAt || 0) > (prior.createdAt || 0)) {
+        latest.set(snapshot.projectId, snapshot);
+      }
+    }
+    return Array.from(latest.values())
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, limit)
+      .map((snapshot) => ({
+        projectId: snapshot.projectId,
+        snapshotId: snapshot.id,
+        title: snapshot.project?.title || '제목 없는 책',
+        author: snapshot.project?.author || '',
+        objective: snapshot.project?.objective || '',
+        stageIndex: snapshot.project?.stageIndex || 0,
+        createdAt: snapshot.createdAt
+      }));
+  } finally {
+    db.close();
+  }
+}
