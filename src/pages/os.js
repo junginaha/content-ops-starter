@@ -11,6 +11,8 @@ import { buildEpub } from '../utils/epubBuilder';
 import { buildReleaseBundle } from '../utils/releaseBuilder';
 import {
   deleteSnapshot,
+  getSnapshot,
+  listProjectLibrary,
   listSnapshots,
   saveSnapshot
 } from '../utils/projectStore';
@@ -163,6 +165,8 @@ export default function OneDayBooksOS() {
   const [photoAssets, setPhotoAssets] = useState([]);
   const [photoError, setPhotoError] = useState('');
   const [snapshots, setSnapshots] = useState([]);
+  const [projectLibrary, setProjectLibrary] = useState([]);
+  const [libraryError, setLibraryError] = useState('');
   const [snapshotError, setSnapshotError] = useState('');
   const [snapshotSaving, setSnapshotSaving] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -259,6 +263,70 @@ export default function OneDayBooksOS() {
       cancelled = true;
     };
   }, [loaded, project.projectId]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    listProjectLibrary()
+      .then(setProjectLibrary)
+      .catch((error) => setLibraryError(error?.message || '저장된 책을 확인하지 못했습니다.'));
+  }, [loaded, snapshots, project.projectId]);
+
+  async function openSavedProject(item) {
+    if (!item?.snapshotId) return;
+    try {
+      setLibraryError('');
+      // Save the current work before switching. Failure blocks the switch.
+      if (manuscript || processedManuscript || project.title) {
+        await saveSnapshot({
+          projectId: project.projectId || createProjectId(),
+          label: '다른 책으로 전환하기 전 자동 저장',
+          project,
+          manuscript,
+          processedManuscript,
+          aiDraft,
+          engineAnalysis
+        });
+      }
+      const snapshot = await getSnapshot(item.snapshotId);
+      if (!snapshot) throw new Error('저장된 원고를 찾지 못했습니다.');
+      autoRestoreRef.current = true;
+      restoreVersion(snapshot);
+      setSnapshots(await listSnapshots(snapshot.projectId, 12));
+      setPhotoAssets((old) => { old.forEach((asset) => URL.revokeObjectURL(asset.previewUrl)); return []; });
+      setPrintPdfReport(null);
+      setPrintPkg(null);
+      setPrintPkgError('');
+      setLibraryError('');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      setLibraryError(error?.message || '책을 열지 못했습니다.');
+    }
+  }
+
+  async function startNewBook() {
+    try {
+      setLibraryError('');
+      if (manuscript || processedManuscript || project.title) {
+        await saveSnapshot({
+          projectId: project.projectId || createProjectId(),
+          label: '새 책 만들기 전 자동 저장',
+          project,
+          manuscript,
+          processedManuscript,
+          aiDraft,
+          engineAnalysis
+        });
+      }
+      // resetProject confirms the intent and does not delete historical snapshots.
+      resetProject();
+    } catch (error) {
+      setLibraryError('기존 원고를 저장하지 못해 새 책 시작을 중단했습니다: ' + (error?.message || '저장 오류'));
+    }
+  }
+
+  function goToWorkspace() {
+    document.getElementById('ooos-manuscript-intake')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   const internalElapsed = useMemo(() => {
     if (!project.startedAt) return 0;
@@ -996,6 +1064,58 @@ export default function OneDayBooksOS() {
           </button>
         </header>
 
+
+        <section className="home-dashboard" aria-label="내 출판 프로젝트">
+          <div className="home-heading">
+            <div>
+              <div className="kicker">MY PUBLISHING</div>
+              <h2>당신의 책은 어디까지 왔나요?</h2>
+              <p className="muted">새 책을 시작하거나, 저장된 작업을 이어가세요.</p>
+            </div>
+            <div className="home-actions">
+              <button type="button" className="primary" onClick={startNewBook}>새 책 만들기</button>
+              <button type="button" className="secondary" onClick={goToWorkspace}>작업 공간 열기</button>
+            </div>
+          </div>
+          <div className="home-current">
+            <div className="home-current-top">
+              <div>
+                <span className="home-overline">CURRENT BOOK</span>
+                <h3>{project.title || (manuscript ? '제목 없는 책' : '새로운 책')}</h3>
+                <p className="muted">{manuscript ? `${project.author || '저자 미입력'} · ${project.objective || '출간 방식 미정'}` : '원고를 올리면 이곳에서 제작 현황을 볼 수 있습니다.'}</p>
+              </div>
+              <span className="status-pill">{STAGES[project.stageIndex || 0]?.label || '원고 접수'}</span>
+            </div>
+            <div className="home-progress" role="progressbar" aria-valuemin={0} aria-valuemax={7} aria-valuenow={Math.min(7, (project.stageIndex || 0) + (manuscript ? 1 : 0))} aria-label="제작 진행 단계">
+              <span style={{ width: `${Math.min(100, ((project.stageIndex || 0) + (manuscript ? 1 : 0)) / STAGES.length * 100)}%` }} />
+            </div>
+            <div className="home-current-bottom">
+              <span>다음 작업: {manuscript ? (project.stageIndex >= 4 ? '최종 승인·출간 검수' : '제작 내용과 검수 확인') : '원고 업로드'}</span>
+              <button type="button" className="secondary" onClick={goToWorkspace}>{manuscript ? '계속 만들기' : '원고 올리기'}</button>
+            </div>
+          </div>
+          <div className="home-library-heading">
+            <h3>내 서재</h3>
+            <span className="muted">이 브라우저에 저장된 프로젝트 · {projectLibrary.length}권</span>
+          </div>
+          {libraryError && <p className="error-box" role="alert">{libraryError}</p>}
+          {projectLibrary.length > 0 ? (
+            <div className="home-library-grid">
+              {projectLibrary.map((item) => (
+                <div className="home-book-card" key={item.projectId}>
+                  <strong>{item.title}</strong>
+                  <span className="muted">{item.author || '저자 미입력'} · {STAGES[item.stageIndex]?.label || '원고 접수'}</span>
+                  <span className="muted">저장: {fmtSnapshotTime(item.createdAt)}</span>
+                  <button type="button" className="secondary" onClick={() => openSavedProject(item)} disabled={item.projectId === project.projectId}> {item.projectId === project.projectId ? '현재 작업 중' : '이어 작업하기'}</button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">아직 저장된 책이 없습니다. 원고를 올리면 이곳에 표시됩니다.</p>
+          )}
+          <p className="home-storage-note">현재 서재는 이 브라우저의 로컬 저장소를 사용합니다. 다른 기기와 자동으로 동기화되지 않습니다.</p>
+        </section>
+
         {showAdvanced && (
           <section className="metrics">
             <Metric label="제작 시간" value={fmtDuration(internalElapsed)} emphasis={withinTarget} />
@@ -1005,7 +1125,7 @@ export default function OneDayBooksOS() {
           </section>
         )}
 
-        <section className="panel">
+        <section className="panel" id="ooos-manuscript-intake">
           <div className="section-head">
             <div>
               <div className="kicker">01 · INPUT</div>
@@ -1970,6 +2090,34 @@ export default function OneDayBooksOS() {
         .photo-fields input, .photo-fields select { width: 100%; }
         .photo-rights { display: flex; align-items: center; gap: 6px; }
         .photo-rights input { width: auto; }
+        .home-dashboard { margin: 18px 0 24px; border: 1px solid #d2c9ba; background: rgba(255,255,255,.68); border-radius: 18px; padding: clamp(16px, 3vw, 24px); min-width: 0; }
+        .home-heading, .home-current-top, .home-current-bottom, .home-library-heading { display: flex; justify-content: space-between; gap: 14px; align-items: center; }
+        .home-heading { align-items: flex-start; }
+        .home-heading h2 { font-size: clamp(22px, 3vw, 31px); margin: 7px 0; letter-spacing: -.03em; }
+        .home-heading p { margin: 0; }
+        .home-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+        .home-actions .primary { margin: 0; }
+        .home-current { border: 1px solid #d3c8b9; background: #fffaf1; border-radius: 15px; padding: 17px; margin: 18px 0; }
+        .home-current h3 { font-size: 21px; margin: 6px 0; overflow-wrap: anywhere; }
+        .home-current p { margin: 0; }
+        .home-overline { font-size: 10px; font-weight: 800; color: #7a321f; letter-spacing: .1em; }
+        .home-progress { height: 7px; background: #e8dfd3; border-radius: 99px; overflow: hidden; margin: 19px 0 14px; }
+        .home-progress span { display: block; height: 100%; background: #7a321f; border-radius: inherit; }
+        .home-current-bottom { font-size: 13px; }
+        .home-library-heading { margin: 18px 0 12px; }
+        .home-library-heading h3 { margin: 0; font-size: 18px; }
+        .home-library-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 10px; }
+        .home-book-card { border: 1px solid #ded5c8; background: #fffdf8; padding: 14px; border-radius: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+        .home-book-card strong { overflow-wrap: anywhere; }
+        .home-book-card .secondary { margin-top: auto; }
+        .home-storage-note { color: #716b62; font-size: 12px; line-height: 1.5; margin-top: 15px; }
+        @media (max-width: 640px) {
+          .home-heading, .home-current-bottom { flex-direction: column; align-items: stretch; }
+          .home-actions { display: grid; grid-template-columns: 1fr 1fr; }
+          .home-actions button { min-width: 0; }
+          .home-current-top { align-items: flex-start; }
+          .home-library-heading { flex-direction: column; align-items: flex-start; gap: 2px; }
+        }
         .metrics {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
