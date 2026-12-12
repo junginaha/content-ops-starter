@@ -2870,6 +2870,24 @@ export default function OneDayBooksOS() {
           footer { flex-direction: column; }
         }
 
+        /* Shared design tokens: extend the premium entry consistently through production tools. */
+        .panel { background: #fff; border: 1px solid #e2e6e9; border-radius: 19px; box-shadow: 0 8px 28px rgba(28,47,67,.035); padding: clamp(18px, 3vw, 27px); }
+        .section-head h2, .panel h2 { color: #1a3147; letter-spacing: -.04em; }
+        .eyebrow, .kicker { color: #5e8197; }
+        .primary { background: #1d3c58; border-color: #1d3c58; color: #fff; }
+        .secondary { border-color: #cdd9df; color: #28455d; background: #fff; }
+        .secondary:hover { background: #f1f6f8; border-color: #9bb1c0; }
+        .ghost { color: #2f576f; }
+        input, select, textarea { border-color: #cdd8dd; background: #fff; color: #162c43; }
+        input:focus, select:focus, textarea:focus { border-color: #648ba5; box-shadow: 0 0 0 3px rgba(98,139,165,.13); }
+        .stage.active { border-color: #7da0b3; background: #f0f6f8; }
+        .stage-num { color: #5d8097; }
+        .status-pill { color: #345c75; background: #e9f0f4; }
+        .status-pill.ready { color: #2d5b44; background: #e0eee4; }
+        .file-info { background: #f0f5f7; color: #37576b; }
+        .os-shell button { transition: background-color .18s ease, border-color .18s ease; }
+        .os-shell button:focus-visible, .os-shell a:focus-visible { outline: 3px solid #739ab3; outline-offset: 3px; }
+        @media (prefers-reduced-motion: reduce) { .os-shell button { transition: none; } }
         /* ooOS premium entry: deliberate hierarchy, editorial whitespace, no decorative stock UI. */
         .os-shell { width: min(100% - 36px, 1160px); padding-top: 0; }
         .hero { padding: 0 0 52px; border-bottom: 0; }
