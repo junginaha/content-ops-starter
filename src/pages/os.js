@@ -1168,22 +1168,48 @@ export default function OneDayBooksOS() {
 
       <main className="os-shell">
         <header className="hero">
-          <div className="eyebrow">ooOS · PUBLISHING OS</div>
-          <h1>Publishing Workspace</h1>
-          <p className="hero-copy">원고 · 교정 · 디자인 · 검수 · 출간</p>
-          <p className="scope-note">원고와 사진을 올리면 내용과 구성을 분석해 편집디자인을 제안합니다.</p>
-          <button type="button" className="primary hero-upload-button" onClick={() => manuscriptInputRef.current?.click()} disabled={uploadStatus === 'reading'}>
-            {uploadStatus === 'reading' ? '원고 읽는 중…' : '원고 올리기'}
-          </button>
+          <nav className="premium-topbar" aria-label="ooOS 탐색">
+            <a className="premium-wordmark" href="/os" aria-label="ooOS 홈">oo<span>OS</span><i /></a>
+            <span className="premium-topbar-label">Publishing Workspace</span>
+            <button type="button" className="premium-text-button" onClick={goToWorkspace}>작업 공간 <span aria-hidden="true">↗</span></button>
+          </nav>
+          <div className="premium-hero-grid">
+            <div className="premium-hero-copy">
+              <div className="premium-pill"><span className="premium-signal" /> THE FUTURE OF PUBLISHING</div>
+              <h1>당신의 원고가<br /><em>한 권의 책</em>이 되는 곳.</h1>
+              <p className="hero-copy">책을 만드는 복잡한 기술은 보이지 않게.<br />당신은 원고를 올리고, 완성된 책을 확인하세요.</p>
+              <div className="premium-hero-actions">
+                <button type="button" className="premium-main-cta" disabled={uploadStatus === 'reading'} onClick={() => manuscript ? goToWorkspace() : manuscriptInputRef.current?.click()}>
+                  {uploadStatus === 'reading' ? '원고를 읽고 있습니다' : manuscript ? '내 책 이어 만들기' : '원고로 책 만들기'} <span aria-hidden="true">↗</span>
+                </button>
+                <button type="button" className="premium-sub-cta" onClick={goToWorkspace}>제작 과정 살펴보기 <span aria-hidden="true">→</span></button>
+              </div>
+              <div className="premium-trust-line"><span>01 원고 업로드</span><span>02 편집·제작</span><span>03 완성본 승인</span></div>
+            </div>
+            <div className="premium-book-stage" aria-hidden="true">
+              <div className="premium-orbit orbit-one" /><div className="premium-orbit orbit-two" />
+              <div className="premium-book-shadow" />
+              <div className="premium-book">
+                <div className="premium-book-spine" />
+                <div className="premium-book-front">
+                  <div className="premium-book-imprint">ooOS / EDITION NO. 001</div>
+                  <div className="premium-book-motif"><span /><span /><span /></div>
+                  <div className="premium-book-title">YOUR<br />STORY,<br /><i>IN PRINT.</i></div>
+                  <div className="premium-book-bottom">EVERY STORY DESERVES A BOOK</div>
+                </div>
+              </div>
+              <div className="premium-floating-label"><span className="premium-label-dot" /> MADE INTO A BOOK <strong>ooOS</strong></div>
+            </div>
+          </div>
         </header>
 
 
         <section className="home-dashboard" aria-label="내 출판 프로젝트">
           <div className="home-heading">
             <div>
-              <div className="kicker">MY PUBLISHING</div>
-              <h2>당신의 책은 어디까지 왔나요?</h2>
-              <p className="muted">새 책을 시작하거나, 저장된 작업을 이어가세요.</p>
+              <div className="kicker">YOUR LIBRARY / 01</div>
+              <h2>나의 책, 하나의 작업 공간.</h2>
+              <p className="muted">진행 중인 책과 다음 작업을 한눈에 확인하세요.</p>
             </div>
             <div className="home-actions">
               <button type="button" className="primary" onClick={startNewBook}>새 책 만들기</button>
@@ -1193,7 +1219,7 @@ export default function OneDayBooksOS() {
           <div className="home-current">
             <div className="home-current-top">
               <div>
-                <span className="home-overline">CURRENT BOOK</span>
+                <span className="home-overline">IN PROGRESS · CURRENT EDITION</span>
                 <h3>{project.title || (manuscript ? '제목 없는 책' : '새로운 책')}</h3>
                 <p className="muted">{manuscript ? `${project.author || '저자 미입력'} · ${project.objective || '출간 방식 미정'}` : '원고를 올리면 이곳에서 제작 현황을 볼 수 있습니다.'}</p>
               </div>
@@ -1203,7 +1229,7 @@ export default function OneDayBooksOS() {
               <span style={{ width: `${Math.min(100, ((project.stageIndex || 0) + (manuscript ? 1 : 0)) / STAGES.length * 100)}%` }} />
             </div>
             <div className="home-current-bottom">
-              <span>다음 작업: {manuscript ? (project.stageIndex >= 4 ? '최종 승인·출간 검수' : '제작 내용과 검수 확인') : '원고 업로드'}</span>
+              <span>다음 단계 · {manuscript ? (project.stageIndex >= 4 ? '완성본 검수 및 승인' : '원고와 제작 시안 확인') : '첫 번째 원고 업로드'}</span>
               <button type="button" className="secondary" onClick={goToWorkspace}>{manuscript ? '계속 만들기' : '원고 올리기'}</button>
             </div>
           </div>
@@ -2175,7 +2201,7 @@ export default function OneDayBooksOS() {
 
       <style jsx global>{`
         * { box-sizing: border-box; }
-        html, body { margin: 0; padding: 0; background: #f5f1e8; color: #171714; }
+        html, body { margin: 0; padding: 0; background: #f7f7f4; color: #172338; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", "Segoe UI", sans-serif; }
         button, input, select, textarea { font: inherit; }
         button { -webkit-tap-highlight-color: transparent; }
@@ -2842,6 +2868,91 @@ export default function OneDayBooksOS() {
           .version-row { align-items: flex-start; }
           .version-actions { flex-direction: column; }
           footer { flex-direction: column; }
+        }
+
+        /* ooOS premium entry: deliberate hierarchy, editorial whitespace, no decorative stock UI. */
+        .os-shell { width: min(100% - 36px, 1160px); padding-top: 0; }
+        .hero { padding: 0 0 52px; border-bottom: 0; }
+        .premium-topbar { display: flex; align-items: center; min-height: 78px; border-bottom: 1px solid #e0e4e7; gap: 22px; }
+        .premium-wordmark { display: inline-flex; align-items: baseline; position: relative; font-weight: 850; letter-spacing: -.09em; font-size: 29px; color: #16283e; text-decoration: none; line-height: 1; }
+        .premium-wordmark span { font-weight: 350; letter-spacing: -.09em; }
+        .premium-wordmark i { width: 6px; height: 6px; border-radius: 50%; background: #5a89a5; position: absolute; right: -11px; top: 1px; }
+        .premium-topbar-label { color: #8b9199; font-size: 12px; letter-spacing: .07em; font-weight: 500; }
+        .premium-text-button { margin-left: auto; border: 0; background: transparent; padding: 12px 0 12px 12px; color: #233248; font-size: 13px; font-weight: 700; cursor: pointer; }
+        .premium-text-button span { margin-left: 6px; }
+        .premium-hero-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr); align-items: center; gap: 20px; min-height: 522px; padding: 45px 0 16px; }
+        .premium-hero-copy { position: relative; z-index: 1; min-width: 0; }
+        .premium-pill { display: inline-flex; align-items: center; gap: 9px; padding: 8px 12px; border-radius: 99px; background: #eaf0f2; color: #46657a; letter-spacing: .13em; font-size: 10px; font-weight: 750; }
+        .premium-signal { width: 6px; height: 6px; background: #618a9b; border-radius: 50%; }
+        .hero h1 { font-family: Georgia, "Iowan Old Style", "Noto Serif KR", serif; font-weight: 680; font-size: clamp(43px, 5.2vw, 70px); line-height: 1.31; letter-spacing: -.064em; margin: 23px 0 17px; color: #17283c; word-break: keep-all; }
+        .hero h1 em { font-style: normal; color: #607f95; }
+        .hero .hero-copy { font-size: clamp(15px, 1.45vw, 18px); line-height: 1.9; color: #596776; letter-spacing: -.028em; font-weight: 450; }
+        .premium-hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; margin-top: 34px; }
+        .premium-main-cta { border: 1px solid #18334f; background: #18334f; color: white; border-radius: 12px; min-height: 56px; padding: 13px 22px; font-size: 15px; font-weight: 750; cursor: pointer; box-shadow: 0 9px 22px rgba(22,49,78,.12); transition: transform .2s ease, box-shadow .2s ease; }
+        .premium-main-cta span { margin-left: 23px; font-size: 18px; }
+        .premium-main-cta:hover { transform: translateY(-2px); box-shadow: 0 12px 24px rgba(22,49,78,.19); }
+        .premium-main-cta:focus-visible, .premium-sub-cta:focus-visible, .premium-text-button:focus-visible { outline: 3px solid #7592a9; outline-offset: 3px; }
+        .premium-sub-cta { border: 0; background: transparent; padding: 12px 4px; color: #425c74; font-size: 13px; font-weight: 700; cursor: pointer; }
+        .premium-sub-cta span { padding-left: 5px; }
+        .premium-trust-line { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 35px; color: #808b96; font-size: 11px; font-weight: 600; }
+        .premium-book-stage { position: relative; height: 445px; isolation: isolate; display: grid; place-items: center; overflow: hidden; }
+        .premium-book-stage:before { content: ""; position: absolute; width: 350px; height: 350px; border-radius: 50%; background: radial-gradient(circle, #edf0ed 0%, #eef1f1 50%, transparent 72%); }
+        .premium-orbit { position: absolute; width: 340px; height: 340px; border: 1px solid #dde4e6; border-radius: 50%; transform: rotate(-18deg) scaleY(.7); }
+        .premium-orbit.orbit-two { transform: rotate(32deg) scaleY(.72); width: 390px; height: 390px; opacity: .55; }
+        .premium-book-shadow { width: 210px; height: 30px; border-radius: 50%; background: rgba(21,39,52,.14); filter: blur(20px); position: absolute; bottom: 35px; left: calc(50% - 70px); }
+        .premium-book { width: 226px; height: 321px; position: relative; transform: perspective(950px) rotateY(-17deg) rotateZ(-5deg); filter: drop-shadow(25px 26px 18px rgba(31,46,59,.21)); transition: transform .5s ease; }
+        .premium-book-stage:hover .premium-book { transform: perspective(950px) rotateY(-10deg) rotateZ(-3deg) translateY(-5px); }
+        .premium-book-front { position: absolute; inset: 0 0 0 15px; display: flex; flex-direction: column; padding: 22px 22px 19px; background: #203e59; color: #f3f2e9; border-radius: 1px 7px 7px 1px; border-left: 1px solid #879ca8; box-shadow: inset -3px 0 8px rgba(0,0,0,.12), inset 0 0 0 1px rgba(255,255,255,.12); }
+        .premium-book-spine { position: absolute; left: 0; top: 0; bottom: 0; width: 16px; background: linear-gradient(90deg, #0f293d, #52708a 75%, #17334d); transform: skewY(-2deg); }
+        .premium-book-imprint, .premium-book-bottom { font-size: 8px; letter-spacing: .19em; opacity: .75; font-weight: 600; }
+        .premium-book-motif { margin: auto 0 13px; position: relative; width: 80px; height: 58px; border-bottom: 1px solid rgba(220,234,235,.5); }
+        .premium-book-motif span { position: absolute; bottom: 0; border: 1px solid #c1d4d7; width: 33px; height: 41px; border-radius: 55% 55% 0 0; transform-origin: bottom; }
+        .premium-book-motif span:nth-child(1) { left: 2px; transform: rotate(-30deg); }
+        .premium-book-motif span:nth-child(2) { left: 22px; height: 52px; }
+        .premium-book-motif span:nth-child(3) { left: 43px; transform: rotate(30deg); }
+        .premium-book-title { font-family: Georgia, serif; font-weight: 700; font-size: 26px; line-height: 1.18; letter-spacing: -.04em; margin-bottom: auto; }
+        .premium-book-title i { color: #c9e1e1; font-weight: 400; }
+        .premium-book-bottom { border-top: 1px solid rgba(255,255,255,.25); padding-top: 12px; margin-top: 18px; }
+        .premium-floating-label { position: absolute; right: 14px; bottom: 43px; display: flex; gap: 9px; align-items: center; border: 1px solid #dce5e8; background: rgba(255,255,255,.9); box-shadow: 0 10px 30px rgba(27,46,61,.08); padding: 11px 13px; border-radius: 10px; font-size: 9px; color: #53718a; letter-spacing: .07em; }
+        .premium-floating-label strong { color: #203d54; font-size: 12px; letter-spacing: -.02em; }
+        .premium-label-dot { width: 6px; height: 6px; background: #6f9b9b; border-radius: 50%; }
+        .home-dashboard { border: 1px solid #e1e6e8; background: #fff; border-radius: 22px; padding: clamp(20px, 3vw, 35px); box-shadow: 0 14px 45px rgba(22,43,61,.035); margin-top: 0; }
+        .home-dashboard .kicker { color: #618096; letter-spacing: .16em; }
+        .home-heading h2 { color: #1e3045; }
+        .home-current { background: linear-gradient(118deg, #f5f8f9, #eef3f5); border-color: #e4e9ed; border-radius: 16px; }
+        .home-current h3 { color: #203b50; }
+        .home-progress { background: #dce6eb; }
+        .home-progress span { background: #315d7a; }
+        .home-book-card { background: #fff; border: 1px solid #e2e7e9; }
+        .panel { border-color: #e1e5e8; }
+        @media (max-width: 740px) {
+          .os-shell { width: min(100% - 30px, 540px); }
+          .premium-topbar { min-height: 66px; gap: 16px; }
+          .premium-topbar-label { font-size: 10px; }
+          .premium-hero-grid { grid-template-columns: 1fr; gap: 0; min-height: 0; padding: 40px 0 8px; }
+          .hero { padding-bottom: 20px; }
+          .hero h1 { font-size: clamp(34px, 9.4vw, 48px); line-height: 1.33; margin: 19px 0 13px; letter-spacing: -.065em; }
+          .hero .hero-copy { font-size: 15px; line-height: 1.85; }
+          .premium-hero-actions { margin-top: 25px; gap: 12px; }
+          .premium-main-cta { min-height: 52px; font-size: 14px; padding: 10px 15px; }
+          .premium-main-cta span { margin-left: 12px; }
+          .premium-trust-line { margin-top: 23px; gap: 12px; font-size: 10px; }
+          .premium-book-stage { height: 284px; margin-top: 8px; }
+          .premium-book-stage:before { width: 285px; height: 285px; }
+          .premium-orbit { width: 260px; height: 260px; }
+          .premium-orbit.orbit-two { width: 300px; height: 300px; }
+          .premium-book { width: 146px; height: 211px; }
+          .premium-book-front { inset: 0 0 0 10px; padding: 13px 12px 12px; }
+          .premium-book-spine { width: 10px; }
+          .premium-book-title { font-size: 17px; }
+          .premium-book-imprint, .premium-book-bottom { font-size: 5px; }
+          .premium-book-motif { transform: scale(.65); transform-origin: left bottom; margin-bottom: -2px; }
+          .premium-book-shadow { bottom: 15px; }
+          .premium-floating-label { bottom: 21px; right: 5px; }
+          .home-dashboard { border-radius: 18px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .premium-book, .premium-main-cta { transition: none; }
         }
       `}</style>
     </>
